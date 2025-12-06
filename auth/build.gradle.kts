@@ -1,6 +1,7 @@
 plugins {
     kotlin("jvm")
     kotlin("plugin.serialization") version "1.9.0"
+    id("com.github.johnrengelman.shadow") version "7.1.2"
     application
 }
 
@@ -68,17 +69,10 @@ application {
     mainClass.set("auth.ApplicationKt")
 }
 
-tasks.register<Jar>("fatJar") {
-    archiveBaseName.set("auth")
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(sourceSets.main.get().output)
-    dependsOn(configurations.runtimeClasspath)
-    from({
-        configurations.runtimeClasspath.get().map {
-            if (it.isDirectory) it else zipTree(it)
-        }
-    })
+tasks.shadowJar {
     manifest {
-        attributes["Main-Class"] = "auth.ApplicationKt"
+        attributes["Main-Class"] = application.mainClass.get()
     }
+    archiveBaseName.set("auth-all")
+    archiveClassifier.set("")  // или как предпочитаешь
 }

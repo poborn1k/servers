@@ -1,6 +1,7 @@
 plugins {
     kotlin("jvm")
     kotlin("plugin.serialization") version "1.9.0"
+    id("com.github.johnrengelman.shadow") version "7.1.2"
     application
 }
 
@@ -68,17 +69,10 @@ application {
     mainClass.set("dictionary.ApplicationKt")
 }
 
-tasks.register<Jar>("fatJar") {
-    archiveBaseName.set("dictionary")
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(sourceSets.main.get().output)
-    dependsOn(configurations.runtimeClasspath)
-    from({
-        configurations.runtimeClasspath.get().map {
-            if (it.isDirectory) it else zipTree(it)
-        }
-    })
+tasks.shadowJar {
     manifest {
-        attributes["Main-Class"] = "dictionary.ApplicationKt"
+        attributes["Main-Class"] = application.mainClass.get()
     }
+    archiveBaseName.set("dictionary-all")
+    archiveClassifier.set("")  // или как предпочитаешь
 }
