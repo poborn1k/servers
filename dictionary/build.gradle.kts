@@ -56,6 +56,22 @@ dependencies {
     implementation("io.ktor:ktor-client-content-negotiation:3.1.2")
 
     implementation(project(":auth"))
+
+
+    // --- Micrometer (для метрик) + Prometheus registry ---
+    implementation("io.ktor:ktor-server-metrics-micrometer:3.1.2")
+    implementation("io.micrometer:micrometer-registry-prometheus:1.13.10")  // скажем, версия 1.13.10 актуальна на 2025
+
+    // --- OpenTelemetry для Ktor (трассировка) ---
+    implementation("io.opentelemetry.instrumentation:opentelemetry-ktor-3.0:2.18.1-alpha")
+    // Возможно потребуются общие SDK зависимости, но opentelemetry-ktor-3.0 их подтягивает
+
+    // OpenTelemetry SDK + auto‑configuration (обеспечивает AutoConfiguredOpenTelemetrySdk)
+    implementation("io.opentelemetry:opentelemetry-sdk:1.57.0")  // примерная версия, выбери актуальную
+    implementation("io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:1.57.0")
+    implementation("io.opentelemetry:opentelemetry-api:1.57.0")
+
+    implementation("io.opentelemetry:opentelemetry-exporter-otlp:1.57.0")
 }
 
 tasks.test {

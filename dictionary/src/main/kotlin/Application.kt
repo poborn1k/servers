@@ -1,5 +1,6 @@
 package dictionary
 
+import auth.authModule
 import io.ktor.client.*
 import io.ktor.client.engine.cio.*
 import io.ktor.client.request.*
@@ -13,6 +14,13 @@ import io.ktor.server.routing.*
 import io.ktor.server.response.*
 import io.ktor.server.request.*
 import io.ktor.http.*
+import io.ktor.server.metrics.micrometer.*
+import io.micrometer.prometheusmetrics.PrometheusConfig
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+import io.opentelemetry.api.OpenTelemetry
+import io.opentelemetry.instrumentation.ktor.v3_0.KtorServerTelemetry
+import io.opentelemetry.sdk.autoconfigure.AutoConfiguredOpenTelemetrySdk
+import io.opentelemetry.semconv.ServiceAttributes
 
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.*
@@ -107,7 +115,32 @@ fun Application.module(
         json()
     }
 
+    val openTelemetry: OpenTelemetry = AutoConfiguredOpenTelemetrySdk.builder()
+        .addResourceCustomizer { resource, _ ->
+            resource.toBuilder()
+                .put(ServiceAttributes.SERVICE_NAME, "auth-service") // или "dictionary-service"
+                .build()
+        }
+        .build()
+        .openTelemetrySdk
+
+    install(KtorServerTelemetry) {
+        setOpenTelemetry(openTelemetry)
+        // Можно указать headersToCapture, customSpanAttributes и др., если нужно
+    }
+
+    // 2) Micrometer + Prometheus метрики
+    val meterRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+    install(MicrometerMetrics) {
+        registry = meterRegistry
+        // Можно добавить meterBinders: JvmMemory, GC, CPU и др. — по необходимости
+        // meterBinders = listOf(JvmMemoryMetrics(), JvmGcMetrics(), ProcessorMetrics(), ...)
+    }
+
     routing {
+        get("/metrics") {
+            call.respond(meterRegistry.scrape())
+        }
         post("/dictionaries") {
             val authHeader = call.request.headers["Authorization"]
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
@@ -331,7 +364,7 @@ fun Application.module(
 }
 
 fun main() {
-    embeddedServer(Netty, port = 8090) {
-        module()
+    embeddedServer(Netty, host = "0.0.0.0", port = 8090) {
+        authModule()
     }.start(wait = true)
 }

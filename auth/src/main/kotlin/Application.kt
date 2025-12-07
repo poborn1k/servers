@@ -9,6 +9,12 @@ import io.ktor.server.routing.*
 import io.ktor.http.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.serialization.kotlinx.json.*
+import io.ktor.server.metrics.micrometer.*
+import io.micrometer.prometheusmetrics.PrometheusConfig
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+import io.opentelemetry.api.OpenTelemetry
+import io.opentelemetry.instrumentation.ktor.v3_0.KtorServerTelemetry
+import io.opentelemetry.sdk.autoconfigure.AutoConfiguredOpenTelemetrySdk
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -18,6 +24,7 @@ import org.jetbrains.exposed.sql.Table
 import org.mindrot.jbcrypt.BCrypt
 import java.util.*
 import java.time.Instant
+import io.opentelemetry.semconv.ServiceAttributes
 
 
 object Users : Table() {
@@ -65,7 +72,35 @@ fun Application.authModule(db: Database? = null, dbUrl: String = "jdbc:sqlite:au
 
     install(ContentNegotiation) { json() }
 
+    val openTelemetry: OpenTelemetry = AutoConfiguredOpenTelemetrySdk.builder()
+        .addResourceCustomizer { resource, _ ->
+            resource.toBuilder()
+                .put(ServiceAttributes.SERVICE_NAME, "auth-service") // или "dictionary-service"
+                .build()
+        }
+        .build()
+        .openTelemetrySdk
+
+    install(KtorServerTelemetry) {
+        setOpenTelemetry(openTelemetry)
+        // Можно указать headersToCapture, customSpanAttributes и др., если нужно
+    }
+
+    // 2) Micrometer + Prometheus метрики
+    val meterRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+    install(MicrometerMetrics) {
+        registry = meterRegistry
+        // Можно добавить meterBinders: JvmMemory, GC, CPU и др. — по необходимости
+        // meterBinders = listOf(JvmMemoryMetrics(), JvmGcMetrics(), ProcessorMetrics(), ...)
+    }
+
     routing {
+        get("/ping") {
+            call.respondText("pong")
+        }
+        get("/metrics") {
+            call.respond(meterRegistry.scrape())
+        }
         post("/auth/register") {
             val req = call.receive<RegisterRequest>()
             val hash = BCrypt.hashpw(req.password, BCrypt.gensalt())
@@ -192,7 +227,7 @@ fun Application.authModule(db: Database? = null, dbUrl: String = "jdbc:sqlite:au
 }
 
 fun main() {
-    embeddedServer(Netty, port = 8080) {
+    embeddedServer(Netty, host = "0.0.0.0", port = 8080) {
         authModule()
     }.start(wait = true)
 }
