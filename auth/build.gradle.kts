@@ -71,6 +71,8 @@ dependencies {
     implementation("io.opentelemetry:opentelemetry-api:1.57.0")
 
     implementation("io.opentelemetry:opentelemetry-exporter-otlp:1.57.0")
+
+    implementation("io.opentelemetry.semconv:opentelemetry-semconv:1.30.0")
 }
 
 tasks.test {

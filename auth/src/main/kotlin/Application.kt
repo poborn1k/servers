@@ -13,8 +13,14 @@ import io.ktor.server.metrics.micrometer.*
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import io.opentelemetry.api.OpenTelemetry
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
+import io.opentelemetry.context.propagation.ContextPropagators
+import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter
 import io.opentelemetry.instrumentation.ktor.v3_0.KtorServerTelemetry
-import io.opentelemetry.sdk.autoconfigure.AutoConfiguredOpenTelemetrySdk
+import io.opentelemetry.sdk.OpenTelemetrySdk
+import io.opentelemetry.sdk.resources.Resource
+import io.opentelemetry.sdk.trace.SdkTracerProvider
+import io.opentelemetry.sdk.trace.export.BatchSpanProcessor
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -24,7 +30,9 @@ import org.jetbrains.exposed.sql.Table
 import org.mindrot.jbcrypt.BCrypt
 import java.util.*
 import java.time.Instant
-import io.opentelemetry.semconv.ServiceAttributes
+import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.api.common.AttributeKey
+
 
 
 object Users : Table() {
@@ -72,32 +80,12 @@ fun Application.authModule(db: Database? = null, dbUrl: String = "jdbc:sqlite:au
 
     install(ContentNegotiation) { json() }
 
-    val openTelemetry: OpenTelemetry = AutoConfiguredOpenTelemetrySdk.builder()
-        .addResourceCustomizer { resource, _ ->
-            resource.toBuilder()
-                .put(ServiceAttributes.SERVICE_NAME, "auth-service") // или "dictionary-service"
-                .build()
-        }
-        .build()
-        .openTelemetrySdk
-
-    install(KtorServerTelemetry) {
-        setOpenTelemetry(openTelemetry)
-        // Можно указать headersToCapture, customSpanAttributes и др., если нужно
-    }
-
-    // 2) Micrometer + Prometheus метрики
     val meterRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
     install(MicrometerMetrics) {
         registry = meterRegistry
-        // Можно добавить meterBinders: JvmMemory, GC, CPU и др. — по необходимости
-        // meterBinders = listOf(JvmMemoryMetrics(), JvmGcMetrics(), ProcessorMetrics(), ...)
     }
 
     routing {
-        get("/ping") {
-            call.respondText("pong")
-        }
         get("/metrics") {
             call.respond(meterRegistry.scrape())
         }
@@ -226,8 +214,46 @@ fun Application.authModule(db: Database? = null, dbUrl: String = "jdbc:sqlite:au
     }
 }
 
+fun initOpenTelemetryGlobal(serviceName: String, otlpEndpoint: String): OpenTelemetry {
+    val resource = Resource.getDefault().merge(
+        Resource.create(
+            Attributes.of(
+                AttributeKey.stringKey("service.name"),
+                serviceName
+            )
+        )
+    )
+
+    val tracerProvider = SdkTracerProvider.builder()
+        .setResource(resource)
+        .addSpanProcessor(
+            BatchSpanProcessor.builder(
+                OtlpGrpcSpanExporter.builder()
+                    .setEndpoint(otlpEndpoint)
+                    .build()
+            ).build()
+        )
+        .build()
+
+    return OpenTelemetrySdk.builder()
+        .setTracerProvider(tracerProvider)
+        .setPropagators(
+            ContextPropagators.create(W3CTraceContextPropagator.getInstance())
+        )
+        .buildAndRegisterGlobal()
+}
+
+fun Application.configureTelemetryForKtor(serviceName: String = "service", otlpEndpoint: String = "http://jaeger:4317") {
+    val openTelemetry = initOpenTelemetryGlobal(serviceName, otlpEndpoint)
+
+    install(KtorServerTelemetry) {
+        setOpenTelemetry(openTelemetry)
+    }
+}
+
 fun main() {
     embeddedServer(Netty, host = "0.0.0.0", port = 8080) {
+        configureTelemetryForKtor(serviceName = "auth-service", otlpEndpoint = "http://jaeger:4317")
         authModule()
     }.start(wait = true)
 }
