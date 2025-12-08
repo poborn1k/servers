@@ -1,4 +1,4 @@
-FROM eclipse-temurin:19-jdk-alpine
+FROM openjdk:17-jdk-alpine
 WORKDIR /app
 COPY dictionary/build/libs/dictionary-all-1.0-SNAPSHOT.jar ./dictionary.jar
 EXPOSE 8090
