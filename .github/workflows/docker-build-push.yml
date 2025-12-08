@@ -21,3 +21,4 @@ jobs:
           file: dictionary/Dockerfile
           push: true
           tags: ${{ secrets.DOCKER_USERNAME }}/dictionary-service:latest
+
