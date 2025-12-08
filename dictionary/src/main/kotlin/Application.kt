@@ -54,6 +54,7 @@ object Words : Table() {
     override val primaryKey = PrimaryKey(id)
 }
 
+
 @Serializable
 data class CreateDictionaryRequest(val name: String, val description: String? = null)
 
