@@ -26,6 +26,6 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          dockerfile: dictionary/Dockerfile
+          file: dictionary/Dockerfile
           push: true
           tags: ${{ secrets.DOCKER_USERNAME }}/dictionary-service:latest
